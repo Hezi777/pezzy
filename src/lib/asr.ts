@@ -164,28 +164,40 @@ function resolveRelative(base: string, target: string): string {
 async function readHlsSegments(
   source: AsrSource,
   signal?: AbortSignal
-): Promise<Segment[]> {
+): Promise<{ segments: Segment[]; init: string | null }> {
   const headers = source.headers ?? {};
   let url = source.url;
   let text = (await fetchBuffer(url, headers, signal)).toString();
 
   if (/#EXT-X-STREAM-INF/.test(text)) {
-    // Master playlist: take the first non-comment line. (Deliberately not the
-    // I-frame variant, which is video-only and has no audio at all.)
-    const variant = text
+    // Master playlist. Prefer a separate audio rendition when there is one
+    // (CMAF streams keep audio out of the video variants); otherwise take the
+    // first non-comment line. (Deliberately not the I-frame variant, which is
+    // video-only and has no audio at all.)
+    const audioUri = text
       .split("\n")
-      .map((line) => line.trim())
-      .find((line) => line && !line.startsWith("#"));
+      .find((line) => line.startsWith("#EXT-X-MEDIA:TYPE=AUDIO") && /URI="/.test(line))
+      ?.match(/URI="([^"]+)"/)?.[1];
+    const variant =
+      audioUri ??
+      text
+        .split("\n")
+        .map((line) => line.trim())
+        .find((line) => line && !line.startsWith("#"));
     if (!variant) throw new Error("HLS master playlist has no variant");
     url = resolveRelative(url, variant);
     text = (await fetchBuffer(url, headers, signal)).toString();
   }
 
   const segments: Segment[] = [];
+  let init: string | null = null;
   let duration = 0;
   for (const raw of text.split("\n")) {
     const line = raw.trim();
-    if (line.startsWith("#EXTINF:")) {
+    if (line.startsWith("#EXT-X-MAP:")) {
+      const uri = line.match(/URI="([^"]+)"/)?.[1];
+      if (uri) init = resolveRelative(url, uri);
+    } else if (line.startsWith("#EXTINF:")) {
       duration = Number.parseFloat(line.slice(8)) || 0;
     } else if (line && !line.startsWith("#")) {
       segments.push({ url: resolveRelative(url, line), duration });
@@ -193,7 +205,7 @@ async function readHlsSegments(
     }
   }
   if (segments.length === 0) throw new Error("HLS playlist contains no segments");
-  return segments;
+  return { segments, init };
 }
 
 /**
@@ -271,7 +283,7 @@ function run(
 /** Decode a buffer of MPEG-TS (or a URL range) into 16 kHz mono WAV. */
 async function toWav(
   input:
-    | { file: string }
+    | { file: string; mpegts?: boolean }
     | { url: string; headers: Record<string, string>; start: number; duration: number },
   output: string,
   signal?: AbortSignal
@@ -279,7 +291,8 @@ async function toWav(
   const args = ["-hide_banner", "-loglevel", "error"];
 
   if ("file" in input) {
-    args.push("-f", "mpegts", "-i", input.file);
+    if (input.mpegts !== false) args.push("-f", "mpegts");
+    args.push("-i", input.file);
   } else {
     // ffmpeg speaks far more than HTTP — `file:`, `concat:`, `subfile:` — so a
     // scraped source URL must be screened before it reaches `-i`, exactly as
@@ -389,25 +402,23 @@ export async function* transcribe(
 
   try {
     if (options.isHLS) {
-      const segments = await readHlsSegments(options, options.signal);
+      const { segments, init } = await readHlsSegments(options, options.signal);
       const chunks = groupIntoChunks(segments);
+      const initBuffer = init ? await fetchBuffer(init, headers, options.signal) : null;
 
       for (const [index, chunk] of chunks.entries()) {
         if (options.signal?.aborted) return;
 
-        const parts: Buffer[] = [];
+        const parts: Buffer[] = initBuffer ? [initBuffer] : [];
         for (const segment of chunk.segments) {
-          parts.push(
-            stripToTransportStream(
-              await fetchBuffer(segment.url, headers, options.signal)
-            )
-          );
+          const data = await fetchBuffer(segment.url, headers, options.signal);
+          parts.push(initBuffer ? data : stripToTransportStream(data));
         }
 
-        const ts = join(directory, `chunk-${index}.ts`);
+        const ts = join(directory, initBuffer ? `chunk-${index}.mp4` : `chunk-${index}.ts`);
         const wav = join(directory, `chunk-${index}.wav`);
         await writeFile(ts, Buffer.concat(parts));
-        await toWav({ file: ts }, wav, options.signal);
+        await toWav({ file: ts, mpegts: !initBuffer }, wav, options.signal);
 
         const cues: SubtitleCue[] = [];
         await transcribeWav(wav, chunk.offset, options, (cue) => cues.push(cue));

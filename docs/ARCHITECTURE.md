@@ -29,13 +29,13 @@ Rule of thumb: **if a line of code calls a model or shapes a prompt, it's Perry'
 | Video player UI (controls, captions, quality) | **Hen** | Built (custom player) |
 | Production video: licensed storage, transcoding, CDN, DRM | **Hen** | Not built |
 | Object storage (avatars, subtitle tracks) | **Hen** | Not built |
-| Server boundary: routes, `cached()`, rate-limit, schemas | **Hen** | Built (stub calls) |
+| Server boundary: routes, `cached()`, rate-limit, schemas | **Hen** | Built |
 | Rec-core pipeline (candidate selection, row assembly) | **Hen** | Built (rule-based) |
-| Rec-core ranking / reason copy (LLM) | **Perry** | Stub — `TODO(llm)` in `src/lib/reco/index.ts` |
-| Chatbot (LLM) | **Perry** | Stub — `src/app/api/chat/route.ts` |
-| Conversational rows (LLM) | **Perry** | Stub — routes through rec core |
-| Subtitles + translation (ASR + MT) | **Perry** | Stub — `src/app/api/subtitles/route.ts` |
-| Avatar generation (image model) | **Perry** | Stub — `src/app/api/avatar/route.ts` |
+| Rec-core ranking / reason copy (LLM) | **Perry** | Rule-based ranker in `src/lib/reco/index.ts`; LLM reason copy not built |
+| Chatbot (LLM) | **Perry** | Prototype — Groq via `src/lib/reco/llm.ts`, rule-based fallback without `GROQ_API_KEY` |
+| Conversational rows (LLM) | **Perry** | Prototype — Groq via `src/lib/reco/llm.ts`, falls back to the rec core |
+| Subtitles + translation (ASR + MT) | **Hen** built the prototype; **Perry** owns the translation model choice | Built — local whisper.cpp (`src/lib/asr.ts`) + Groq translation, via `/api/subtitles/generate`. `src/app/api/subtitles/route.ts` is an old stub |
+| Avatar generation (image model) | **Perry** | Stub — `src/app/api/avatar/route.ts` (POST) |
 | AI providers, prompts, eval, model cost/quality | **Perry** | Not chosen |
 
 Founder-level *product* decisions behind the "not built" rows (which DB, which auth, which video stack) are tracked in [PRD → Stack gaps](PRD.md#stack-gaps).
@@ -76,7 +76,7 @@ Current state and the direction for each layer Hen owns. Nothing below is scaffo
 - **Catalog.** `scripts/build-catalog.mjs` pulls AniList's most popular anime, clusters PREQUEL/SEQUEL chains into franchises, and writes `src/lib/catalog.data.json` (~750 titles). Each season keeps its **own AniList `mediaId`** — that is what playback maps to a provider. The script deliberately rejects AniList's `streamingEpisodes` for sequels: it is scraped per franchise, so a season-2 record carries season 1's episode list verbatim. Seasons it can't verify get numbered placeholders, then **Kitsu** (keyless, and the one source that models episodes per season) fills real per-episode titles and stills. **TMDB** supplies each franchise's title logo under `--logos`; its key is read at generation time only, so no runtime dependency and nothing reaches the client. Nothing calls AniList at request time — enriching a catalogue this size live would blow the 30 req/min public limit on every cache miss.
 - **Persistence.** The local prototype uses Node 24's built-in SQLite driver at `.pezzy/pezzy.db`. Idempotent migrations create per-profile settings, My List, watch progress/history, and subtitle metadata tables. Profile creation and active-profile selection are wired; My List/settings/progress still need route and UI integration. Remote persistence and auth remain separate production decisions.
 - **Auth & sessions.** Today: none; profile select is cosmetic. Target: auth provider + session model, with every data read/write scoped to the signed-in profile.
-- **Server boundary.** Built and stable: AI routes under `src/app/api/{recommend,chat,avatar,subtitles}` plus catalog and playback routes under `src/app/api/{catalog,anime}`. AI generation is wrapped in `cached()` (`src/lib/cache.ts`) + `checkRateLimit()` (`src/lib/rate-limit.ts`). This is the contract surface Perry plugs into — keeping it stable is Hen's job.
+- **Server boundary.** Built and stable: AI routes under `src/app/api/{recommend,chat,avatar,subtitles}` (the `subtitles/generate` route is the working Whisper pipeline) plus catalog and playback routes under `src/app/api/{catalog,anime}`. AI generation is wrapped in `cached()` (`src/lib/cache.ts`) + `checkRateLimit()` (`src/lib/rate-limit.ts`). This is the contract surface Perry plugs into — keeping it stable is Hen's job.
 - **Video playback.** A selected season resolves through the `StreamResolver` boundary (`src/lib/stream-resolver.ts`), with configured resolvers raced in `src/lib/anime.ts`. The browser receives only Pezzy URLs: upstream video, HLS playlists, segments, keys, and subtitle tracks pass through short-lived opaque tokens managed by `src/lib/anime-proxy.ts` and `/api/anime/proxy`. `src/components/ui/video-player.tsx` is a custom player over `hls.js` — its own scrubber, volume, subtitle and quality menus, PiP, fullscreen and keyboard shortcuts — handling HLS/MP4, sub/dub selection, and WebVTT tracks. Subtitle resources are registered with the stream's own headers and re-served as `text/vtt`; without both, subtitle hosts return 403 and the browser refuses the track. Resolver output is untrusted input — see [SECURITY.md](SECURITY.md).
 - **Production video.** Licensed media ownership, durable proxy/session state, storage, transcoding, CDN, observability, and DRM are not built. The current third-party resolver is a development prototype, not the production content strategy, and remains gated on licensing (PRD R1).
 - **Object storage.** For Perry's generated artifacts (avatars, subtitle tracks). Hen provides the bucket + retention/deletion policy; face-photo retention rules apply (PRD R4). Perry writes to it through an interface Hen exposes.

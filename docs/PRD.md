@@ -2,7 +2,7 @@
 
 > An AI-native, Netflix-style streaming platform for anime.
 > **Status:** Draft v0.5 · **Owners:** Hen ([@Hezi777](https://github.com/Hezi777)) · Perry ([@perrys21](https://github.com/perrys21)) · **Updated:** 2026-07-27
-> **Prototype:** frontend + stubbed AI/server boundary + a generated AniList catalog snapshot + third-party provider playback are built. Backend, real AI providers, and the licensed production video stack remain open (see "Stack gaps").
+> **Prototype:** frontend + server boundary + a generated AniList catalog snapshot + demo playback of Creative Commons films + local Whisper subtitles (translation through Groq) are built. Backend, real AI providers, and the licensed production video stack remain open (see "Stack gaps").
 
 ---
 
@@ -76,7 +76,7 @@ What the prototype fakes today and the decision each one needs. Nothing here is 
 |------|-----------------|---------------------|
 | **Data / persistence** | Catalog is a generated AniList snapshot; local SQLite migrations cover profiles, settings, My List, watch progress, and subtitle metadata. Profiles are wired; other per-profile tables await UI/API integration. | Decide whether production remains local-first or gains remote persistence/vector search. |
 | **Auth** | None; local profiles use an HTTP-only active-profile cookie. | Auth provider + account/session model if the product becomes multi-user or remote. |
-| **AI providers** | `recommend`/`chat`/`avatar`/`subtitles` routes are rule-based/stubbed, marked `TODO(llm)`. | LLM (ranking + chat + reason copy), image model (avatar), ASR + translation (subtitles). Cost + `cached()`/rate-limit already wired. |
+| **AI providers** | Subtitles: local whisper.cpp transcription plus Groq translation (`/api/subtitles/generate`). `chat` and `recommend` call Groq when a key is set and fall back to rule-based ranking. `avatar` (POST) and the old `/api/subtitles` route are stubs. | LLM (ranking + reason copy), image model (avatar), and an evaluated translation model (ASR is settled: local whisper.cpp). Cost + `cached()`/rate-limit already wired. |
 | **Video** | `StreamResolver` implementations resolve a title/episode to playable URLs; Pezzy proxies HLS/media/subtitles into an `hls.js` player with sub/dub selection. | Licensed storage, transcoding, CDN, durable proxy/session state, observability, and DRM. Gated on R1. |
 | **Object storage** | Avatar generation returns a placeholder; nothing persisted. | Where generated avatars/subtitle tracks live; retention + deletion for face data (R4). |
 | **Images/licensing** | Posters/banners come from the AniList CDN and episode thumbnails from streaming providers, hot-linked (demo placeholders). | Owned/licensed art, self-hosted, before production (R1). |

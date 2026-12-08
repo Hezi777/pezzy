@@ -1,7 +1,7 @@
 # Pezzy — AI Architecture
 
 > **Owner: Perry ([@perrys21](https://github.com/perrys21)).** This is your doc — the design of everything behind the AI boundary. Hen owns the plumbing around it ([ARCHITECTURE.md](ARCHITECTURE.md)); you own what calls a model.
-> **Status:** 🚧 Scaffold — sections below are placeholders for Perry to fill in. **Updated:** 2026-07-19
+> **Status:** 🚧 Partly implemented — subtitles (local Whisper + Groq translation) and the Groq-backed chat/rows prototype exist; the rest below are placeholders for Perry to fill in. **Updated:** 2026-12-08
 
 ---
 
@@ -19,10 +19,10 @@ _What model powers each capability, and why. Fill in._
 
 | Capability | Provider / model | Notes |
 |---|---|---|
-| LLM (ranking, chat, rows, reason copy) | TODO(perrys21) | |
+| LLM (chat, rows) | Groq, `openai/gpt-oss-120b` by default (`GROQ_CHAT_MODEL`) | Prototype in `src/lib/reco/llm.ts`; rule-based fallback without `GROQ_API_KEY`. Ranking and reason copy are still TODO(perrys21) |
 | Image (avatar from selfie) | TODO(perrys21) | |
-| ASR (speech → text) | TODO(perrys21) | |
-| Translation (MT) | TODO(perrys21) | |
+| ASR (speech → text) | whisper.cpp, `ggml-large-v3-turbo-q5_0`, local | Implemented in `src/lib/asr.ts`. No API key, no per-episode cost |
+| Translation (MT) | Groq, `openai/gpt-oss-120b` by default (`GROQ_TRANSLATION_MODEL`) | Implemented in `src/lib/subtitle-translation.ts`. Needs `GROQ_API_KEY`. Model choice and evals still TODO(perrys21) |
 
 <!-- Anthropic/Claude is a candidate for the LLM slots; if you go that route, see the claude-api reference for model IDs, pricing, caching, and tool use before hardcoding anything. -->
 
@@ -37,19 +37,19 @@ TODO(perrys21)
 For each: current stub → target design (prompt strategy, inputs, outputs, cost/caching, quality bar).
 
 ### Rec-core ranking + reason copy
-- **Stub:** `src/lib/reco/index.ts` — deterministic scoring; `TODO(llm)` marks where the ranker/reason-writer goes. The candidate-selection and row-assembly *pipeline* around it is Hen's and already works.
+- **Current:** `src/lib/reco/index.ts` — deterministic scoring; the LLM ranker/reason-writer is not built yet. The candidate-selection and row-assembly *pipeline* around it is Hen's and already works.
 - **Target:** TODO(perrys21)
 
 ### Chatbot (Ask Pezzy)
-- **Stub:** `src/app/api/chat/route.ts` + `src/components/ui/ask-pezzy.tsx` (UI is Hen's).
+- **Prototype:** `src/app/api/chat/route.ts` calls Groq through `src/lib/reco/llm.ts` and falls back to rule-based ranking without a key. UI: `src/components/ui/ask-pezzy.tsx` (Hen's).
 - **Target:** TODO(perrys21) — how watch history enters the prompt, tool/rec-core access, response shape.
 
 ### Conversational homepage rows
-- **Stub:** routes through the rec core (`intent: "chat"`); UI in `src/components/ui/prompt-row.tsx`.
+- **Prototype:** `/api/recommend` with `intent: "chat"` tries the Groq row composer first, then the rec core. UI in `src/components/ui/prompt-row.tsx`.
 - **Target:** TODO(perrys21) — prompt → row spec, editing existing rows by asking.
 
 ### Subtitles + translation
-- **Prototype:** `/api/subtitles/generate` transcribes the selected original or
+- **Implemented (prototype), headline feature:** `/api/subtitles/generate` transcribes the selected original or
   dubbed audio locally with whisper.cpp, then `src/lib/subtitle-translation.ts`
   translates each timing-preserving cue batch through Groq. Every
   episode/audio/language WebVTT is persisted once.
