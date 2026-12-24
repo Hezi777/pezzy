@@ -5,6 +5,15 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 16">
+  <img src="https://img.shields.io/badge/React_19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
+  <img src="https://img.shields.io/badge/whisper.cpp-local-412991?style=for-the-badge" alt="whisper.cpp: local">
+  <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite">
+</p>
+
+<p align="center">
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="docs/SECURITY.md">Security</a> ·
   <a href="docs/PRD.md">Product notes</a>
@@ -88,7 +97,13 @@ Then try it:
 
 ## Tech stack
 
-Next.js 16, React 19, TypeScript, Tailwind CSS 4, hls.js, Three.js, whisper.cpp, ffmpeg, Groq (optional), and Node's built-in SQLite.
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, Three.js |
+| Player | hls.js with custom controls |
+| Speech to text | whisper.cpp with the `large-v3-turbo` model, ffmpeg |
+| Translation | Groq (optional) |
+| Storage | Node's built-in SQLite, WebVTT files on disk |
 
 ## Content and rights
 
